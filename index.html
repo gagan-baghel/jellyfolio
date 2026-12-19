@@ -38,7 +38,7 @@
       -webkit-font-smoothing: antialiased;
     }
     .hero {
-      height: 100svh; position: relative; isolation: isolate; overflow: clip;
+      min-height: 100svh; position: relative; isolation: isolate; overflow: clip;
       display: grid; grid-template-rows: auto 1fr;
       background-color: var(--sky);
     }
@@ -132,7 +132,22 @@
       pointer-events: none; position: absolute; width: min(110vw, 130rem);
       height: 67%; top: 26%; color: var(--accent); opacity: .42;
     }
-    .stage { width: min(var(--size),129cqh); aspect-ratio: 1; position: absolute; bottom: 0; }
+    .orbits g { transform-origin: 700px 112px; }
+    .orbits .satellite { offset-path: path("M35 112a665 105 0 1 0 1330 0a665 105 0 1 0 -1330 0"); }
+    .orbits .inner { offset-path: path("M289 112a411 58 0 1 0 822 0a411 58 0 1 0 -822 0"); }
+    .satellite:nth-child(even) { offset-distance: 50%; }
+    @keyframes orbit { to { offset-distance: 100%; } }
+    @keyframes tilt { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+    @media (prefers-reduced-motion: no-preference) {
+      .orbits g { animation: tilt 9s ease-in-out infinite alternate; }
+      .orbits .satellite { animation: orbit 23s linear infinite; }
+      .orbits .inner { animation: orbit 16s linear infinite reverse; }
+      .satellite:nth-child(odd) { animation-delay: -2s; }
+      .satellite:nth-child(even) { offset-distance: 0%; animation-delay: -13.5s; }
+      .satellite.inner:nth-child(even) { animation-delay: -10s; }
+      .still-orbits .orbits :is(g,.satellite) { animation-play-state: paused; }
+    }
+    .stage { width: min(var(--size),129cqh); aspect-ratio: 1; position: absolute; align-self: center; }
     .stage::before,.stage::after {
       content: ""; position: absolute; border-radius: 50%;
       background: var(--accent); transform: scaleX(var(--spread,1)); pointer-events: none;
@@ -149,7 +164,14 @@
       position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab;
       touch-action: none; user-select: none; -webkit-touch-callout: none;
     }
+    .mini-handle {
+      position: absolute; translate: -50% -50%; width: max(44px,16%);
+      aspect-ratio: 1; border-radius: 50%; z-index: 2; touch-action: none;
+      cursor: grab; user-select: none; -webkit-touch-callout: none;
+    }
+    .mini-handle:active { cursor: grabbing; }
     .poke:active { cursor: grabbing; scale: 1; }
+    .stage.pulling { z-index: 1; }
     .stage.pulling canvas { inset: -50%; width: 200%; height: 200%; z-index: 1; }
     .stage.pulling .instruction { opacity: 0; }
     .instruction { pointer-events: none; transition: opacity .18s; position: absolute; color: var(--accent); }
@@ -214,7 +236,7 @@
       .roles svg:first-of-type { display: none; }
     }
     @media (max-aspect-ratio: 1/1) {
-      .stage { width: min(74vw,109cqh); bottom: auto; }
+      .stage { width: min(74vw,109cqh); }
     }
     @media (max-height: 46rem) {
       .roles { margin: .45rem auto; }
@@ -260,7 +282,6 @@
     }
     .explore svg { rotate: 90deg; }
     .explore:hover { text-decoration: underline; }
-    .stage { align-self: center; bottom: auto; }
     @media (min-width: 62rem) and (min-aspect-ratio: 6/5) {
       .stage { width: min(45vw,55svh,129cqh,36rem); transform: translateY(-6%); }
     }
@@ -366,7 +387,6 @@
       .portfolio { width: 91%; }
       .pair { grid-template-columns: minmax(0,1fr); }
       .instruction { width: 35%; left: 82%; top: 10%; }
-      .stage { width: min(74vw,109cqh); }
       .project-info { padding: 1.3rem .8rem .85rem; }
       .jump { top: 1.15rem; right: .8rem; width: 2.35rem; height: 2.35rem; }
     }
@@ -413,10 +433,10 @@
         <a href="https://github.com/gagan-baghel">GitHub
           <svg class="stroke" viewBox="0 0 20 20" aria-hidden="true"><path id="external" d="M5 15 15 5M5 5h10v10"/></svg>
         </a>
-        <a href="https://www.linkedin.com/in/gagan-singh-baghel-0a894220b/">LinkedIn
+        <a href="https://www.linkedin.com/in/gagansinghbaghel/">LinkedIn
           <svg class="stroke" viewBox="0 0 20 20" aria-hidden="true"><use href="#external"/></svg>
         </a>
-        <a href="https://gagan-baghel.github.io/gagan_baghel_Portfolio/">Portfolio
+        <a href="https://gagansinghbaghel.vercel.app/">Portfolio
           <svg class="stroke" viewBox="0 0 20 20" aria-hidden="true"><use href="#external"/></svg>
         </a>
       </nav>
@@ -489,8 +509,8 @@
               <ellipse cx="700" cy="112" rx="411" ry="58" opacity=".65"/>
             </g>
             <g fill="currentColor">
-              <circle cx="362" cy="144.98" r="3.5"/><circle cx="1040" cy="79.4" r="3.5"/>
-              <circle cx="160" cy="51" r="4"/><circle cx="1240" cy="173" r="4"/>
+              <circle class="satellite inner" r="3.5"/><circle class="satellite inner" r="3.5"/>
+              <circle class="satellite" r="4"/><circle class="satellite" r="4"/>
             </g>
           </svg>
           <div class="stage">
@@ -700,7 +720,8 @@
       uniform vec2 gaze;
       uniform float time, spring, turn, diameter;
       uniform vec4 pull, mini;
-      uniform vec3 joinAt;
+      uniform float bodyScale;
+      uniform vec4 joins[3];
       uniform vec2 ripple;
       varying vec3 normal, local, world;
 
@@ -724,36 +745,35 @@
         vec3 a = q*q;
         a *= a;
         vec3 cube = .815*q*pow(dot(a,a),-.125);
-        cube.xz = rotate(.42)*cube.xz;
+        cube.xz = rotate(.29)*cube.xz;
         cube.yz = rotate(-.26)*cube.yz;
 
         vec3 p = stack*weights.x + star*weights.y + cube*weights.z;
         p *= 1.+.018*sin(3.*p.x+2.2*time)*cos(4.*p.y-time)+.012*sin(4.*p.z+time);
-        float compression = spring+.013*sin(1.9*time);
-        p.xz *= 1.+compression*.53;
+        float compression = (mini.z>0. ? mini.w : spring)+.013*sin(1.9*time);
+        p.xz *= inversesqrt(1.-compression);
         p.y *= 1.-compression;
-        return p;
+        return p*(mini.z>0. ? 1. : bodyScale);
       }
       // Stretch in screen space, compensating depth by the inverse area change.
       // The widening falloff keeps the Jacobian positive even for long pulls.
-      void stretch(inout vec3 p, inout vec3 n) {
-        vec2 d = p.xy-pull.xy;
-        vec2 move = pull.zw;
+      void stretch(inout vec3 p, inout vec3 n, vec4 deformation, vec2 pulse) {
+        vec2 d = p.xy-deformation.xy;
+        vec2 move = deformation.zw;
         float along = dot(d,move);
-        float length2 = dot(move,move);
-        float falloff = 1./(.125+1.65*length2);
-        vec2 slope = -8.*(d-1.65*falloff*along*move);
-        // A short trailing edge pins the far side of the jelly in place.
+        float falloff = 1./(.125+3.6*dot(move,move));
+        vec2 slope = -8.*(d-3.6*falloff*along*move);
+        // Compact the trailing edge without introducing a crease at the handle.
         float trail = max(0.,-along);
-        float weight = exp(dot(d,slope)-22.*trail*trail*trail);
-        vec2 gradient = weight*(2.*slope+66.*trail*trail*move);
+        float weight = exp(dot(d,slope)-12.*trail*trail*trail);
+        vec2 gradient = weight*(2.*slope+36.*trail*trail*move);
         float jac = 1.+dot(gradient,move);
-        vec2 gradJac = gradient*(-2.*falloff*along+66.*trail*trail*length2)
-                       - weight*(2.*falloff+132.*trail*length2)*move;
+        vec2 gradJac = gradient*(-2.*falloff*along+36.*trail*trail*dot(move,move))
+                       - weight*(2.*falloff+72.*trail*dot(move,move))*move;
 
         float radius = sqrt(dot(d,d)+.0025);
-        float phase = 13.*radius-ripple.y;
-        float amplitude = ripple.x*exp(-1.7*radius);
+        float phase = 13.*radius-pulse.y;
+        float amplitude = pulse.x*exp(-1.7*radius);
         float wave = amplitude*sin(phase);
         vec2 gradWave = (13.*amplitude*cos(phase)-1.7*wave)*d/radius;
         // Inverse transpose of the same deformation for the two refraction passes.
@@ -764,20 +784,13 @@
         p.z = p.z/jac + wave;
       }
       void main() {
-        if (mini.z>0.) {
-          float r = cos(angle.y);
-          local = vec3(sin(angle.x)*r,sin(angle.y),cos(angle.x)*r);
-          vec3 scale = vec3(1.+mini.w,.86-mini.w,1.);
-          normal = normalize(local/scale);
-          world = local*scale*mini.z + vec3(mini.xy,.16);
-          gl_Position = vec4(world.xy*2./diameter,-world.z*.62*(2.78/diameter),1.);
-          return;
-        }
         vec2 stepUV = vec2(.003,0.);
         vec3 p = surface(angle);
         vec3 du = surface(angle+stepUV)-surface(angle-stepUV);
         vec3 dv = surface(angle+stepUV.yx)-surface(angle-stepUV.yx);
-        vec3 n = abs(angle.y)>1.57 ? vec3(0.,sign(angle.y),0.) : normalize(cross(du,dv));
+        vec3 tangentNormal = cross(du,dv);
+        vec3 n = dot(tangentNormal,tangentNormal)<1.e-18
+          ? vec3(0.,sign(angle.y),0.) : normalize(tangentNormal);
         local = p;
         mat2 yaw = rotate(.07*sin(.79*time)-.23*gaze.x+.45*turn);
         mat2 pitch = rotate(.09-.14*gaze.y+.13*spring);
@@ -785,22 +798,30 @@
         p.xz = yaw*p.xz; n.xz = yaw*n.xz;
         p.yz = pitch*p.yz; n.yz = pitch*n.yz;
         p.xy = roll*p.xy; n.xy = roll*n.xy;
+        // A rotated cube has a nonuniform front depth. Center its expression
+        // in the projected face plane before applying screen-space translation.
+        local.xy = mix(local.xy,p.xy,weights.z);
+        if (mini.z>0.) {
+          normal = n;
+          world = p*mini.z+vec3(mini.xy,.16);
+          gl_Position = vec4(world.xy*2./diameter,-world.z*.62*(2.78/diameter),1.);
+          return;
+        }
         p.xy += .04*gaze;
         p.y += .05+.035*sin(1.9*time)-.29*spring-.045*weights.y;
         if (diameter > 3.) {
           vec2 original = p.xy;
-          stretch(p,n);
-          // Round the contact patch toward the returning droplet.
-          if (joinAt.z>0.) {
-            vec2 offset = p.xy-joinAt.xy;
-            vec2 bulge = joinAt.xy*joinAt.z*exp(-7.*dot(offset,offset));
-            p.xy += bulge;
-            n.xy += 14.*offset*dot(bulge,n.xy)/(1.-14.*dot(bulge,offset));
+          if (dot(pull.zw,pull.zw)>0. || ripple.x>0.) stretch(p,n,pull,ripple);
+          for (int i=0; i<3; i++) {
+            vec4 join = joins[i];
+            if (join.w>0.) {
+              stretch(p,n,vec4(join.xy,join.xy*join.z),vec2(.028*join.z*10.,join.w));
+            }
           }
-          // Keep the face in a rigid frame while its supporting surface stretches.
+          // Reproject the face independently of the depth compensation.
           local.xy += (p.xy-original)*roll;
         }
-        normal = n;
+        normal = normalize(n);
         world = p;
         gl_Position = vec4(p.xy*2./diameter,-p.z*.62*(2.78/diameter),1.);
       }`;
@@ -832,7 +853,7 @@
         vec3 glass = ink + vec3(.085,.12,.23)*smoothstep(.1,1.,-e.y);
         glass += .96*(1.-smoothstep(.16,.28,length(e-vec2(-.24,.45))))*open;
         glass += .68*spot(e-vec2(.34,-.48),vec2(.16,.11))*open;
-        float aa = pixel / (.09*open*(mini.z>0. ? mini.z : 1.));
+        float aa = min(.65,pixel / (.09*open*(mini.z>0. ? mini.z : 1.)));
         col += .22*exp(-abs(d-1.)*9.)*open;
         col = mix(col,glass,1.-smoothstep(1.-aa,1.+aa,d));
         vec2 lip = vec2(abs(p.x),p.y+.042);
@@ -908,22 +929,39 @@
       if (!gl) return null;
 
       const program = gl.createProgram();
+      const buffers = [], textures = [];
+      let target, depth;
+      function dispose() {
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        gl.useProgram(null);
+        buffers.forEach(b => gl.deleteBuffer(b));
+        textures.forEach(t => gl.deleteTexture(t));
+        if (target) gl.deleteFramebuffer(target);
+        if (depth) gl.deleteRenderbuffer(depth);
+        gl.deleteProgram(program);
+      }
       for (const [type, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, fragmentSource]]) {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, source);
         gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) {
+          console.warn('Jelly shader unavailable',gl.getShaderInfoLog(shader));
+          gl.deleteShader(shader);
+          dispose();
+          return null;
+        }
         gl.attachShader(program, shader);
         gl.deleteShader(shader);
       }
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
         console.warn(gl.getProgramInfoLog(program));
-        gl.deleteProgram(program);
+        dispose();
         return null;
       }
       gl.useProgram(program);
       const uniforms = {};
-      for (const key of ['backPass','time','gaze','blink','spring','night','pixel','turn','weights','backSurface','lettering','titleRect','diameter','pull','ripple','mini','joinAt']) {
+      for (const key of ['backPass','time','gaze','blink','spring','night','pixel','turn','weights','backSurface','lettering','titleRect','diameter','pull','ripple','mini','bodyScale','joins[0]']) {
         uniforms[key] = gl.getUniformLocation(program,key);
       }
 
@@ -941,9 +979,11 @@
         return [indices.length-start, start*2];
       }
       const [count] = grid(112,76);
-      const [smallCount,smallOffset] = grid(32,24);
+      const [smallCount,smallOffset] = grid(48,32);
       function upload(target, data) {
-        gl.bindBuffer(target, gl.createBuffer());
+        const buffer = gl.createBuffer();
+        buffers.push(buffer);
+        gl.bindBuffer(target,buffer);
         gl.bufferData(target, data, gl.STATIC_DRAW);
       }
       upload(gl.ARRAY_BUFFER, new Float32Array(vertices));
@@ -956,6 +996,7 @@
 
       function texture(unit) {
         const tex = gl.createTexture();
+        textures.push(tex);
         gl.activeTexture(gl.TEXTURE0+unit);
         gl.bindTexture(gl.TEXTURE_2D,tex);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
@@ -978,8 +1019,8 @@
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,label);
       gl.uniform1i(uniforms.lettering,1);
       const back = texture(0);
-      const target = gl.createFramebuffer();
-      const depth = gl.createRenderbuffer();
+      target = gl.createFramebuffer();
+      depth = gl.createRenderbuffer();
       let size = 0, diameter = 2.78;
       function resize() {
         const titleBox = title.getBoundingClientRect();
@@ -988,7 +1029,7 @@
         gl.uniform1f(uniforms.diameter,diameter);
         gl.uniform4f(uniforms.titleRect,(titleBox.left-box.left)/box.width,(titleBox.top-box.top)/box.width,
                      titleBox.width/box.width,titleBox.height/box.width);
-        if (size === canvas.width) return;
+        if (size === canvas.width) return true;
         size = canvas.width;
         const half = Math.ceil(size/2);
         gl.bindFramebuffer(gl.FRAMEBUFFER,target);
@@ -998,7 +1039,50 @@
         gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
         gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,half,half);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+        const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        return complete;
+      }
+
+      // Inspect the actual rear silhouette before drawing any children. Only
+      // read a small patch for a returning mini close enough to touch.
+      let patch = new Uint8Array(0);
+      function drawChild(child) {
+        gl.uniform4f(uniforms.mini,child.x,child.y,child.radius,child.squish);
+        gl.drawElements(gl.TRIANGLES,smallCount,gl.UNSIGNED_SHORT,smallOffset);
+      }
+      function contact(child,width) {
+        const unit = width/diameter;
+        const cx = width/2+child.x*unit, cy = width/2+child.y*unit;
+        const radius = Math.ceil(child.radius*1.4*unit);
+        const x = Math.floor(cx)-radius, y = Math.floor(cy)-radius;
+        const w = 2*radius+1, h = w;
+        if (patch.length < w*h*4) patch = new Uint8Array(w*h*4);
+        // Halve only the parent's alpha under the mini's actual projected
+        // silhouette. Restore those pixels before shading either surface.
+        gl.disable(gl.DEPTH_TEST);
+        gl.colorMask(false,false,false,true);
+        gl.enable(gl.BLEND);
+        gl.blendColor(0,0,0,.5);
+        gl.blendFunc(gl.ZERO,gl.CONSTANT_ALPHA);
+        drawChild(child);
+        gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,patch);
+        gl.blendFunc(gl.DST_ALPHA,gl.ONE);
+        drawChild(child);
+        gl.disable(gl.BLEND);
+        gl.colorMask(true,true,true,true);
+        gl.enable(gl.DEPTH_TEST);
+        for (let j=0; j<h; j++) {
+          for (let i=0; i<w; i++) {
+            const coverage = patch[(j*w+i)*4+3];
+            if (coverage>0 && coverage<255) {
+              child.contactX = (x+i+.5-width/2)/unit;
+              child.contactY = (y+j+.5-width/2)/unit;
+              child.merge = .001;
+              return;
+            }
+          }
+        }
       }
       function pass(rear,children) {
         const width = rear ? Math.ceil(size/2) : size;
@@ -1012,10 +1096,15 @@
         gl.uniform1f(uniforms.backPass,rear ? 1 : 0);
         gl.uniform4f(uniforms.mini,0,0,0,0);
         gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
-        for (const child of children) {
-          gl.uniform4f(uniforms.mini,child.x,child.y,child.radius,child.squish);
-          gl.drawElements(gl.TRIANGLES,smallCount,gl.UNSIGNED_SHORT,smallOffset);
+        if (rear) {
+          for (const child of children) {
+            if (child.testContact) {
+              child.testContact = false;
+              contact(child,width);
+            }
+          }
         }
+        for (const child of children) drawChild(child);
       }
       // The rear pass retains the actual silhouette. Read it once per press.
       function contains(x,y) {
@@ -1026,6 +1115,7 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         return pixel[3] !== 0;
       }
+      const joins = new Float32Array(12);
       function render(t,x,y,squash,night,weights,turn,pull,children) {
         gl.uniform1f(uniforms.time,t);
         gl.uniform2f(uniforms.gaze,x,y);
@@ -1036,16 +1126,27 @@
         gl.uniform1f(uniforms.pixel,diameter/size);
         gl.uniform4f(uniforms.pull,pull.x,pull.y,pull.dx,pull.dy);
         gl.uniform2f(uniforms.ripple,pull.wave,pull.phase);
-        const returning = children[0];
-        if (returning?.contact > 0) {
-          gl.uniform3f(uniforms.joinAt,returning.x,returning.y,returning.contact);
-        } else gl.uniform3f(uniforms.joinAt,0,0,0);
+        // Identical geometry makes a mini's share of the total volume r³.
+        let volume = 0;
+        joins.fill(0);
+        for (let i=0; i<children.length; i++) {
+          const child = children[i];
+          volume += child.radius**3;
+          if (!child.merge) continue;
+          const t = child.merge;
+          joins[4*i] = child.contactX;
+          joins[4*i+1] = child.contactY;
+          joins[4*i+2] = .12*Math.sin(Math.PI*t);
+          joins[4*i+3] = 11*t;
+        }
+        gl.uniform4fv(uniforms['joins[0]'],joins);
+        gl.uniform1f(uniforms.bodyScale,Math.cbrt(1-volume));
         const blink = Math.max(0,1-Math.abs((t+.63*Math.sin(.85*t))%5.3-4.18)*10);
         gl.uniform1f(uniforms.blink,Math.max(blink,squash*3.7));
         pass(true,children);
         pass(false,children);
       }
-      return {render,resize,contains};
+      return {render,resize,contains,dispose};
     }
 
     function setupStrengths(onSelect) {
@@ -1055,14 +1156,14 @@
       const group = scene.closest('section');
       let selected = 0, timer, enabled = false, touching = false;
       const captions = group.querySelector('.captions');
+      let hovering = false;
       function schedule() {
         clearTimeout(timer);
-        if (!enabled || touching || group.querySelector(':focus-visible') ||
-            (matchMedia('(hover: hover)').matches && group.querySelector('.poke:hover, .arrow:hover, .pager:hover'))) return;
+        if (!enabled || touching || hovering || group.querySelector(':focus-visible')) return;
         timer = setTimeout(() => {
           captions.setAttribute('aria-live','off');
           select(selected+1);
-        },6000);
+        },2000);
       }
       group.addEventListener('pointerdown',() => {
         touching = true;
@@ -1074,12 +1175,21 @@
           if (touching) { touching = false; schedule(); }
         },true);
       }
-      for (const type of ['pointerover','pointerout','focusin','focusout']) {
+      // Hybrid devices can report no hover even when a mouse is in use.
+      for (const type of ['pointerover','pointerout']) {
+        group.addEventListener(type,event => {
+          if (event.pointerType==='touch') return;
+          const target = type==='pointerover' ? event.target : event.relatedTarget;
+          const next = !!target?.closest?.('.poke,.mini-handle,.arrow,.pager');
+          if (next!==hovering) { hovering = next; schedule(); }
+        });
+      }
+      for (const type of ['focusin','focusout']) {
         group.addEventListener(type,() => queueMicrotask(schedule));
       }
       function select(index) {
         const next = (index+slides.length)%slides.length;
-        if (selected === next) return;
+        if (selected === next) { schedule(); return; }
         const direction = (next-selected+slides.length)%slides.length === 1 ? 1 : -1;
         selected = next;
         document.documentElement.dataset.form = selected;
@@ -1113,8 +1223,297 @@
       scene.addEventListener('pointercancel',() => { start = null; });
       return running => {
         enabled = running;
+        if (document.hidden) touching = hovering = false;
         schedule();
       };
+    }
+
+    // Simulation coordinates match the orthographic camera, independent of DPR.
+    function createJelly() {
+      const pull = {x:0,y:0,dx:0,dy:0,vx:0,vy:0,wave:0,phase:0};
+      const children = [];
+      let grab = null, limitX = 2.25, limitY = 1.65;
+      const clamp = (v,max) => Math.min(max,Math.max(-max,v));
+
+      function begin(id,u,v,child) {
+        if (child) {
+          if (child.merge || child.hold) return false;
+          child.hold = {id,dx:child.x-u,dy:child.y-v};
+          child.tx = child.x;
+          child.ty = child.y;
+          child.testContact = false;
+        } else {
+          if (grab) return false;
+          grab = {id,u,v,dx:0,dy:0,moved:false};
+        }
+        return true;
+      }
+
+      function move(id,u,v) {
+        const child = children.find(c => c.hold?.id===id);
+        if (child) {
+          child.tx = clamp(u+child.hold.dx,limitX);
+          child.ty = clamp(v+child.hold.dy,limitY);
+          return;
+        }
+        if (grab?.id!==id) return;
+        const dx = u-grab.u, dy = v-grab.v;
+        const distance = Math.hypot(dx,dy);
+        if (!grab.moved && distance<.022) return;
+        if (!grab.moved && Math.hypot(pull.dx,pull.dy)<.01) {
+          pull.x = grab.u;
+          pull.y = grab.v;
+        }
+        grab.moved = true;
+        // A press toward the face compresses less than an outward pull.
+        const outward = (dx*grab.u+dy*grab.v)/(distance || 1);
+        const max = .43+.48*Math.min(1,Math.max(0,outward));
+        const gain = max*Math.tanh(distance/max)/(distance || 1);
+        grab.dx = dx*gain;
+        grab.dy = dy*gain;
+        grab.pointerX = u;
+        grab.pointerY = v;
+      }
+
+      function release(id) {
+        const child = children.find(c => c.hold?.id===id);
+        if (child) {
+          child.hold = null;
+          child.wait = .22;
+        }
+        if (!grab || grab.id!==id) return false;
+        const tap = !grab.moved;
+        releaseSpring();
+        return tap;
+      }
+
+      function split() {
+        if (children.length>=3 || Math.hypot(pull.dx,pull.dy)<.49) return;
+        const x = pull.x+pull.dx, y = pull.y+pull.dy;
+        if (Math.hypot(x,y)<1.15 || children.some(c => Math.hypot(x-c.x,y-c.y)<.46)) return;
+        // Transfer the current pointer to the bead without changing its capture.
+        const child = {x,y,tx:clamp(grab.pointerX,limitX),ty:clamp(grab.pointerY,limitY),
+          hold:{id:grab.id,dx:0,dy:0},radius:.065,squish:0,age:0,merge:0,wait:0,probe:0};
+        children.push(child);
+        releaseSpring();
+      }
+      function releaseSpring() {
+        grab = null;
+        pull.wave = .032*Math.hypot(pull.dx,pull.dy);
+        pull.phase = 0;
+        pull.vx *= .2;
+        pull.vy *= .2;
+      }
+      function stepPull(dt) {
+        const held = grab?.moved;
+        const k = held ? 560 : 57, damping = held ? 43 : 10.7;
+        pull.vx += (k*((grab?.dx || 0)-pull.dx)-damping*pull.vx)*dt;
+        pull.vy += (k*((grab?.dy || 0)-pull.dy)-damping*pull.vy)*dt;
+        pull.dx += pull.vx*dt;
+        pull.dy += pull.vy*dt;
+        if (held) {
+          pull.x += (grab.u-pull.x)*dt*12;
+          pull.y += (grab.v-pull.y)*dt*12;
+          split();
+        }
+        pull.phase += dt*15;
+        pull.wave *= Math.exp(-dt*4.6);
+      }
+      function crawl(c,dt) {
+        c.age += dt;
+        if (c.merge) {
+          c.merge = Math.min(1,c.merge+dt*1.65);
+          const blend = 1-Math.exp(-dt*6);
+          c.x += (c.contactX*.8-c.x)*blend;
+          c.y += (c.contactY*.8-c.y)*blend;
+          c.radius = .22*(1-c.merge*c.merge*(3-2*c.merge));
+          return;
+        }
+        c.radius = Math.min(.22,c.radius+dt*.87);
+        if (c.hold) {
+          const ease = 1-Math.exp(-dt*24);
+          c.x += (c.tx-c.x)*ease;
+          c.y += (c.ty-c.y)*ease;
+          c.squish *= 1-ease;
+        } else {
+          c.wait -= dt;
+          if (c.wait>0) return;
+          const stride = c.age*9;
+          c.squish = .105*Math.sin(stride);
+          const r = Math.max(.01,Math.hypot(c.x,c.y));
+          const advance = (.32+.17*Math.cos(stride))*dt/r;
+          const sway = .115*Math.sin(.5*stride)*dt/r;
+          const x = c.x;
+          c.x -= x*advance+c.y*sway;
+          c.y -= c.y*advance-x*sway;
+          c.probe -= dt;
+          if (r<1.56 && c.probe<=0) {
+            c.testContact = true;
+            c.probe = .065;
+          }
+        }
+      }
+      function confine(c) {
+        c.x = clamp(c.x,limitX);
+        c.y = clamp(c.y,limitY);
+      }
+      function separate(a,b) {
+        if (a.merge || b.merge) return;
+        const x = b.x-a.x, y = b.y-a.y;
+        const length = Math.hypot(x,y);
+        const spacing = (a.radius+b.radius)*1.28;
+        if (length>=spacing) return;
+        const share = Boolean(a.hold)===Boolean(b.hold) ? .5 : a.hold ? 0 : 1;
+        const dx = length ? x*spacing/length : spacing;
+        const dy = length ? y*spacing/length : 0;
+        // Transfer any correction blocked by a boundary to the other mini.
+        a.x -= (dx-x)*share;
+        a.y -= (dy-y)*share;
+        confine(a);
+        b.x = a.x+dx;
+        b.y = a.y+dy;
+        confine(b);
+        a.x = b.x-dx;
+        a.y = b.y-dy;
+      }
+      function step(dt) {
+        stepPull(dt);
+        for (let i=children.length-1; i>=0; i--) {
+          const child = children[i];
+          crawl(child,dt);
+          if (child.merge>=1) {
+            child.button?.remove();
+            children.splice(i,1);
+          }
+        }
+        children.forEach(confine);
+        if (children.length>1) separate(children[0],children[1]);
+        if (children.length===3) {
+          for (let pass=0; pass<4; pass++) {
+            separate(children[0],children[2]);
+            separate(children[1],children[2]);
+            separate(children[0],children[1]);
+          }
+        }
+      }
+      function cancel() {
+        if (grab) release(grab.id);
+        for (const child of children) if (child.hold) release(child.hold.id);
+      }
+      function resize(bounds) {
+        limitX = Math.min(2.33,1.39*innerWidth/bounds.width-.29);
+        limitY = 1.68;
+      }
+      function expanded() {
+        return children.length>0 || grab?.moved || Math.hypot(pull.dx,pull.dy,pull.vx,pull.vy)>.003;
+      }
+      return {pull,children,begin,move,release,cancel,step,resize,expanded};
+    }
+
+    function bindJellyInput(stage, jelly, actions) {
+      const poke = stage.querySelector('.poke');
+      const captures = new Map();
+      let bounds, tapped = false;
+      function measure() {
+        const next = stage.getBoundingClientRect();
+        if (bounds && captures.size && (bounds.width!==next.width || bounds.left!==next.left)) cancel();
+        bounds = next;
+        jelly.resize(bounds);
+      }
+      measure();
+      function point(e) {
+        const u = (e.clientX-bounds.left)/bounds.width-.5;
+        const v = .5-(e.clientY-bounds.top)/bounds.height;
+        return [2.78*u,2.78*v];
+      }
+      stage.addEventListener('pointerdown',event => {
+        if (event.button!==0 || !actions.running()) return;
+        measure();
+        const child = jelly.children.find(c => c.button===event.target);
+        const [u,v] = point(event);
+        tapped = false;
+        if (!child && !actions.contains(u,v)) return;
+        if (!jelly.begin(event.pointerId,u,v,child)) return;
+        event.stopPropagation();
+        event.target.setPointerCapture(event.pointerId);
+        captures.set(event.pointerId,event.target);
+      });
+      window.addEventListener('pointermove',event => {
+        if (!actions.running()) return;
+        if (captures.has(event.pointerId)) {
+          jelly.move(event.pointerId,...point(event));
+        } else if (!captures.size && event.isPrimary) {
+          const [u,v] = point(event);
+          actions.look(Math.tanh(.94*u),Math.tanh(.94*v));
+        }
+      },{passive:true});
+      function release(event) {
+        if (!captures.delete(event.pointerId)) return;
+        tapped = jelly.release(event.pointerId) && event.type==='pointerup';
+      }
+      for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+        stage.addEventListener(type,release);
+      }
+      function cancel() {
+        jelly.cancel();
+        for (const [id,el] of captures) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+        captures.clear();
+        tapped = false;
+        actions.look(0,0);
+      }
+      window.addEventListener('blur',cancel);
+      window.addEventListener('scroll',measure,{passive:true});
+      document.documentElement.addEventListener('pointerleave',() => actions.look(0,0));
+      poke.addEventListener('click',e => {
+        if ((e.detail===0 || tapped) && actions.running()) actions.poke();
+      });
+      function addHandle(c) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'mini-handle';
+        button.setAttribute('aria-label','Move mini jelly. Use arrow keys, then press Enter to release.');
+        button.addEventListener('keydown',event => {
+          const delta = {ArrowLeft:[-.14,0],ArrowRight:[.14,0],ArrowUp:[0,.14],ArrowDown:[0,-.14]}[event.key];
+          if (!delta || c.merge) return;
+          event.stopPropagation();
+          event.preventDefault();
+          if (!c.hold) jelly.begin(button,c.x,c.y,c);
+          if (c.hold?.id===button) jelly.move(button,c.tx+delta[0],c.ty+delta[1]);
+        });
+        button.addEventListener('click',() => jelly.release(button));
+        button.addEventListener('blur',() => jelly.release(button));
+        stage.append(button);
+        return button;
+      }
+      function positionHandles() {
+        for (const child of jelly.children) {
+          const el = child.button ??= addHandle(child);
+          el.hidden = !!child.merge || !actions.running();
+          el.style.left = (50+child.x/2.78*100)+'%';
+          el.style.top = (50-child.y/2.78*100)+'%';
+        }
+      }
+      return {cancel,measure,positionHandles};
+    }
+
+    // Use sustained draw cadence, not a single slow frame, to change resolution.
+    function createQuality() {
+      let scale = 1, elapsed = 0, count = 0, headroom = 0;
+      function reset() { elapsed = count = headroom = 0; }
+      function sample(dt,moving) {
+        if (dt>.25) { reset(); return false; }
+        elapsed += dt;
+        count += moving ? 1 : 2; // Idle draws intentionally run at half rate.
+        if (elapsed<1.2) return false;
+        const fps = count/elapsed;
+        count = elapsed = 0;
+        const previous = scale;
+        headroom = fps>52 ? headroom+1 : 0;
+        if (fps<43) scale = Math.max(.55,scale*.8);
+        if (headroom>=3) { scale = Math.min(1,scale+.1); headroom = 0; }
+        return previous!==scale;
+      }
+      return {reset,sample,get scale() { return scale; }};
     }
 
     function setupStage() {
@@ -1125,223 +1524,123 @@
       const pause = document.querySelector('.motion');
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
       const root = document.documentElement;
-      let active = true, paused = reduced.matches;
+      const jelly = createJelly();
+      const quality = createQuality();
+      const weights = new Float32Array([1,0,0]);
       let renderer, frame = 0, last = 0, time = 0;
+      let active = true, paused = reduced.matches, expanded = false, current = 0;
       let x = 0, y = 0, targetX = 0, targetY = 0;
       let squash = 0, speed = 0, spin = 0, torque = 0;
-      let night = Number(root.dataset.theme === 'dark');
-      let bounds, current = 0;
-      const weights = new Float32Array([1,0,0]);
-
-      const pull = {x:0, y:0, dx:0, dy:0, vx:0, vy:0, wave:0, phase:0};
-      const children = [];
-      let grab = null, stretched = false, tapped = false;
-
-      function begin(event) {
-        if (!event.isPrimary || event.button !== 0 || grab || !renderer) return;
-        tapped = false;
-        bounds = stage.getBoundingClientRect();
-        const scale = 2.78/bounds.width;
-        const u = (event.clientX-bounds.left)*scale-1.39;
-        const v = 1.39-(event.clientY-bounds.top)*scale;
-        if (!renderer.contains(u,v)) return;
-        event.stopPropagation();
-        poke.setPointerCapture(event.pointerId);
-        grab = {id:event.pointerId, left:event.clientX, top:event.clientY, scale,
-                u, v, dx:0, dy:0, moved:false};
-      }
-      function drag(event) {
-        if (event.pointerId !== grab?.id) return;
-        const dx = event.clientX-grab.left, dy = grab.top-event.clientY;
-        const distance = Math.hypot(dx,dy);
-        if (!grab.moved && distance < 3) return;
-        grab.moved = true;
-        if (!stretched) {
-          pull.x = grab.u;
-          pull.y = grab.v;
-          autoplay(false);
-          setExpanded(true);
-          paint();
-        }
-        const limit = 1.38;
-        const gain = limit*Math.tanh(distance*grab.scale/limit)/(distance || 1);
-        grab.dx = dx*gain;
-        grab.dy = dy*gain;
-      }
-      function detach() {
-        if (children.length >= 3) return;
-        const x = pull.x+pull.dx, y = pull.y+pull.dy;
-        const distance = Math.hypot(x,y);
-        if (distance < 1.12 || Math.hypot(pull.dx,pull.dy)<.58) return;
-        const limit = Math.min(2.2, (innerWidth/2-26)*grab.scale);
-        const reach = Math.min(limit,distance+.36);
-        children.push({x,y,age:0,radius:.08,squish:0,angle:Math.atan2(y,x),
-                       start:distance,reach});
-      }
-
-      function crawl(dt) {
-        for (let i=children.length-1; i>=0; i--) {
-          const child = children[i];
-          const t = child.age += dt;
-          const stride = Math.sin(t*10);
-          const out = 1-Math.pow(Math.max(0,1-t/.42),3);
-          const home = Math.min(1,Math.max(0,(t-.55)/2.85));
-          const travel = home*home*(3-2*home);
-          const distance = child.start+(child.reach-child.start)*out
-                         - (child.reach-.48)*travel;
-          const angle = child.angle+.074*Math.sin(t*4)*Math.sin(home*Math.PI);
-          child.x = Math.cos(angle)*distance;
-          child.y = Math.sin(angle)*distance+.042*Math.abs(stride);
-          child.contact = travel*.155*Math.exp(-14*(distance-1.08)**2);
-          child.squish = .12*stride*(1-travel);
-          child.radius = (.08+.14*out)*Math.min(1,(1-home)*3.5);
-          if (home>=1) {
-            children.splice(i,1);
-            speed += .43;
-          }
-        }
-      }
-
-      function release(event) {
-        if (!grab || (event.pointerId != null && event.pointerId !== grab.id)) return;
-        tapped = !grab.moved && event.type === 'pointerup';
-        if (grab.moved) {
-          if (event.type==='pointerup') detach();
-          pull.wave = .042*Math.min(1,Math.hypot(pull.dx,pull.dy));
-          pull.phase = 0;
-          pull.vx *= .22;
-          pull.vy *= .22;
-        }
-        grab = null;
-      }
-      function advancePull(dt) {
-        const held = grab?.moved;
-        const k = held ? 560 : 57, damping = held ? 43 : 10.7;
-        pull.vx += (k*((grab?.dx || 0)-pull.dx)-damping*pull.vx)*dt;
-        pull.vy += (k*((grab?.dy || 0)-pull.dy)-damping*pull.vy)*dt;
-        pull.dx += pull.vx*dt;
-        pull.dy += pull.vy*dt;
-        if (held) {
-          pull.x += (grab.u-pull.x)*dt*12;
-          pull.y += (grab.v-pull.y)*dt*12;
-        }
-        pull.phase += dt*15;
-        pull.wave *= Math.exp(-dt*4.6);
-      }
-      function setExpanded(value) {
-        stretched = value;
-        stage.classList.toggle('pulling',value);
-        if (!value) children.length = 0;
-        if (!value) pull.dx = pull.dy = pull.vx = pull.vy = pull.wave = 0;
-        sizeCanvas();
-      }
-
+      const dark = () => Number(root.dataset.theme==='dark');
+      let night = dark();
+      const running = () => !!renderer && active && !paused && !document.hidden;
+      const input = bindJellyInput(stage,jelly,{
+        running,
+        contains: (u,v) => renderer.contains(u,v),
+        look: (u,v) => { targetX=u; targetY=v; },
+        poke: () => { speed=4.8; }
+      });
       const autoplay = setupStrengths((index,direction) => {
         current = index;
-        if (paused || !active) {
-          weights.fill(0);
-          weights[index] = 1;
-        } else {
+        if (running()) {
           torque = direction*9;
           speed = 2.6;
+        } else {
+          weights.fill(0);
+          weights[index] = 1;
         }
         sync();
       });
+      function scheduleSlides() {
+        autoplay(!expanded && !paused && !reduced.matches && active && !document.hidden);
+      }
+      function sizeCanvas() {
+        if (!renderer) return;
+        const density = Math.min(devicePixelRatio,2)*quality.scale;
+        const width = Math.max(1,Math.min(expanded ? 1440 : 920,
+          Math.round(stage.clientWidth*density*(expanded ? 2 : 1))));
+        if (canvas.width!==width || canvas.height!==width) canvas.width = canvas.height = width;
+        if (!renderer.resize()) {
+          console.warn('WebGL framebuffer unavailable, using the static character.');
+          renderer.dispose();
+          renderer = null;
+        }
+      }
       function paint() {
-        renderer.render(time,x,y,squash,night,weights,spin,pull,children);
-        stage.style.setProperty('--spread',1 - .09*Math.sin(time*1.9) + squash*.55);
+        renderer.render(time,x,y,squash,night,weights,spin,jelly.pull,jelly.children);
+        stage.style.setProperty('--spread',1-.09*Math.sin(time*1.9)+squash*.55);
+        input.positionHandles();
       }
       function tick(now) {
-        const dt = Math.min(.05,(now-last)/1000);
-        const moving = stretched || Math.abs(targetX-x)+Math.abs(targetY-y)+Math.abs(speed)+
-                       (1-weights[current])+Math.abs(Number(root.dataset.theme === 'dark')-night) > .018;
-        if (dt < (moving ? .015 : .031)) {
+        if (!running()) return;
+        const elapsed = (now-last)/1000;
+        const moving = expanded || jelly.expanded() || Math.abs(targetX-x)+Math.abs(targetY-y)+
+          Math.abs(speed)+(1-weights[current])+Math.abs(dark()-night)>.018;
+        if (elapsed < (moving ? .015 : .031)) {
           frame = requestAnimationFrame(tick);
           return;
         }
         last = now;
+        const dt = Math.min(.066,elapsed);
         time += dt;
         const ease = 1-Math.exp(-dt*7);
         x += (targetX-x)*ease;
         y += (targetY-y)*ease;
-        night += (Number(root.dataset.theme === 'dark')-night)*ease;
-        for (let i = 0; i < 3; i++) weights[i] += (Number(i===current)-weights[i])*ease;
+        night += (dark()-night)*ease;
+        for (let i=0;i<3;i++) weights[i] += (Number(i===current)-weights[i])*ease;
         const steps = Math.ceil(dt*120);
-        for (let i=0; i<steps; i++) {
-          if (stretched) advancePull(dt/steps);
-          torque -= (122*spin + 15*torque)*dt/steps;
+        for (let i=0;i<steps;i++) {
+          if (expanded || jelly.expanded()) jelly.step(dt/steps);
+          torque -= (122*spin+15*torque)*dt/steps;
           spin += torque*dt/steps;
-          speed -= (235*squash + 8*speed)*dt/steps;
+          speed -= (235*squash+8*speed)*dt/steps;
           squash += speed*dt/steps;
         }
-        if (children.length) crawl(dt);
-        if (stretched && !grab && !children.length && Math.hypot(pull.dx,pull.dy,pull.vx,pull.vy)<.003) {
-          setExpanded(false);
-          autoplay(active && !paused && !reduced.matches);
+        const changed = expanded!==jelly.expanded();
+        if (changed) {
+          expanded = !expanded;
+          stage.classList.toggle('pulling',expanded);
+          scheduleSlides();
         }
+        if (changed || quality.sample(elapsed,moving)) sizeCanvas();
+        if (!renderer) { sync(); return; }
         paint();
         frame = requestAnimationFrame(tick);
       }
       function sync() {
         cancelAnimationFrame(frame);
-        if (!renderer || paused || document.hidden || !active) {
-          grab = null;
-          if (stretched) setExpanded(false);
+        frame = 0;
+        scheduleSlides();
+        if (!running()) {
+          input.cancel();
+          quality.reset();
+          input.positionHandles();
         }
-        autoplay(!stretched && !paused && !reduced.matches && active && !document.hidden);
+        stage.closest('.scene').classList.toggle('still-orbits',paused || !active || document.hidden);
         pause.hidden = !renderer && reduced.matches;
         poke.hidden = paused || !renderer;
         hint.toggleAttribute('hidden',poke.hidden);
         pause.setAttribute('aria-pressed',String(paused));
         pause.title = paused ? 'Play animation' : 'Pause animation';
+        stage.classList.toggle('ready',!!renderer);
         if (!renderer || !active || document.hidden) return;
-        if (paused) {
-          weights.fill(0);
-          weights[current] = 1;
-          spin = squash = speed = torque = 0;
-          night = Number(root.dataset.theme === 'dark');
-        }
+        if (paused) night = dark();
         paint();
-        stage.classList.add('ready');
         if (!paused) {
           last = performance.now();
           frame = requestAnimationFrame(tick);
         }
       }
-      function sizeCanvas() {
-        const width = Math.min(stretched ? 1440 : 920, Math.round(stage.clientWidth*Math.min(devicePixelRatio,2)*(stretched ? 2 : 1)));
-        if (canvas.width !== width || canvas.height !== width) canvas.width = canvas.height = width;
-        renderer?.resize();
-      }
       function resize() {
-        bounds = stage.getBoundingClientRect();
+        input.measure();
         sizeCanvas();
         sync();
       }
-      function point(event) {
-        if (paused || !active || grab) return;
-        const {left,top,width,height} = bounds;
-        targetX = Math.tanh(2.6*((event.clientX-left)/width-.5));
-        targetY = Math.tanh(2.6*(.5-(event.clientY-top)/height));
-      }
       function init() {
-        renderer = createRenderer(canvas);
+        try { renderer = createRenderer(canvas); }
+        catch (error) { console.warn('WebGL initialization failed',error); renderer = null; }
         resize();
       }
-      init();
-      window.addEventListener('pointermove',point,{passive:true});
-      document.documentElement.addEventListener('pointerleave',() => { targetX = targetY = 0; });
-      window.addEventListener('scroll',() => { bounds = stage.getBoundingClientRect(); },{passive:true});
-      poke.addEventListener('pointerdown',begin);
-      poke.addEventListener('pointermove',drag);
-      for (const type of ['pointerup','pointercancel','lostpointercapture']) poke.addEventListener(type,release);
-      window.addEventListener('blur',release);
-      poke.addEventListener('click',event => {
-        if (event.detail && !tapped) return;
-        if (event.detail) point(event);
-        speed = 4.8;
-        squash = 0;
-      });
       pause.addEventListener('click',() => { paused = !paused; sync(); });
       reduced.addEventListener('change',() => { paused = reduced.matches; sync(); });
       document.addEventListener('visibilitychange',sync);
@@ -1349,14 +1648,17 @@
       canvas.addEventListener('webglcontextlost',event => {
         event.preventDefault();
         renderer = null;
-        stage.classList.remove('ready');
         sync();
       });
       canvas.addEventListener('webglcontextrestored',init);
       const observer = new ResizeObserver(resize);
       observer.observe(stage);
       observer.observe(document.querySelector('h1'));
-      new IntersectionObserver(([entry]) => { active = entry.isIntersecting; sync(); }).observe(stage);
+      new IntersectionObserver(([entry]) => {
+        active = entry.isIntersecting;
+        sync();
+      }).observe(stage);
+      init();
     }
 
     setupTheme();
